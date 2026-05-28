@@ -1,0 +1,57 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  validate:
+    name: Validate pack
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install PyYAML
+        run: pip install pyyaml
+
+      - name: Validate pack.toml parses
+        run: |
+          python3 - <<'PY'
+          import tomllib, sys
+          with open("pack.toml", "rb") as f:
+              data = tomllib.load(f)
+          required = {"schema", "id", "version", "kind", "workflows"}
+          missing = required - data.keys()
+          if missing:
+              print(f"pack.toml missing required keys: {sorted(missing)}", file=sys.stderr)
+              sys.exit(1)
+          assert data["schema"] == "animus.pack.v1", data["schema"]
+          print("pack.toml OK:", data["id"], data["version"])
+          PY
+
+      - name: Validate workflow YAML parses
+        run: |
+          python3 - <<'PY'
+          import sys, pathlib
+          import yaml
+          ok = True
+          for path in pathlib.Path("workflows").rglob("*.yaml"):
+              try:
+                  with path.open() as f:
+                      yaml.safe_load(f)
+                  print(f"OK   {path}")
+              except yaml.YAMLError as exc:
+                  ok = False
+                  print(f"FAIL {path}: {exc}", file=sys.stderr)
+          if not ok:
+              sys.exit(1)
+          PY
+        env:
+          PYTHONUNBUFFERED: "1"
